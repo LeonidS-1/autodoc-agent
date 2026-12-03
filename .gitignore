@@ -1,0 +1,23 @@
+# Собранная программа
+/agent
+/agent.exe
+*.test
+*.out
+
+# Локальные настройки (в репозитории только .env.example)
+.env
+!.env.example
+
+# Файлы модели для ollama create
+*.gguf
+Modelfile
+
+# Логи
+*.log
+
+# Редакторы и ОС
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db

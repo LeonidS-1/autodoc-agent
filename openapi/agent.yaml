@@ -1,0 +1,96 @@
+openapi: 3.0.3
+info:
+  title: Агентный уровень
+  version: 1.0.0
+  description: |
+    Метод **Process** принимает от транспортного уровня отзыв и требуемую тональность
+    и сразу отвечает 202 Accepted; генерация выполняется после ответа.
+
+    Агент формирует промпт для локальной языковой модели Gemma 4 E4B (4 млрд эффективных
+    параметров), запущенной в Ollama на ноутбуке агента. Модель переписывает отзыв в заданной
+    тональности потоком.
+
+    По мере генерации ответ делится на части по 3 предложения (последняя часть может быть короче).
+    Каждая часть оформляется как отдельное сообщение со своим `send_time`, разбивается на сегменты
+    по X = 256 байт UTF-8 и отправляется на транспортный уровень по одному сегменту
+    (`POST /api/v1/segment` транспортного уровня). Полезная нагрузка сегмента передаётся в Base64.
+    При ошибке генерации отправляется один сегмент с `error = true` и пустым `payload`.
+servers:
+  - url: http://localhost:8002
+    description: Сервер агентного уровня
+tags:
+  - name: Process
+    description: Обработка отзыва языковой моделью
+paths:
+  /api/v1/process:
+    post:
+      tags: [Process]
+      summary: Process — приём отзыва от транспортного уровня и запуск генерации
+      operationId: process
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewRequest'
+            example:
+              sender: user1
+              send_time: '2026-10-24T12:00:00.000Z'
+              payload: Заказ привезли через неделю, коробка мятая, но деталь подошла.
+              review_text: Заказ привезли через неделю, коробка мятая, но деталь подошла.
+              target_tone: positive
+      responses:
+        '202':
+          description: Отзыв принят, генерация выполняется асинхронно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '422':
+          description: Некорректное тело запроса или пустой текст отзыва
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                detail: Текст отзыва пуст
+components:
+  schemas:
+    Tone:
+      type: string
+      description: Требуемая тональность
+      enum: [positive, negative, neutral]
+    ReviewRequest:
+      type: object
+      description: Отзыв пользователя и требуемая тональность
+      required: [sender, send_time, payload, review_text, target_tone]
+      properties:
+        sender:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Имя пользователя (отправитель)
+        send_time:
+          type: string
+          format: date-time
+          description: Время отправки запроса
+        payload:
+          type: string
+          description: Текст отзыва (полезная нагрузка сообщения)
+        review_text:
+          type: string
+          maxLength: 10000
+          description: Исходный текст отзыва
+        target_tone:
+          $ref: '#/components/schemas/Tone'
+    Ack:
+      type: object
+      properties:
+        status:
+          type: string
+          example: accepted
+    Error:
+      type: object
+      properties:
+        detail:
+          type: string
